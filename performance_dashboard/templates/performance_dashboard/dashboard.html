@@ -1,0 +1,168 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Model Performance Dashboard</title>
+    <!-- Chart.js from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Note: For Box Plot you can add chartjs-chart-box-and-violin-plot plugin; here we fallback to medians/IQR bar chart for simplicity -->
+    <style>
+      body { font-family: Arial, sans-serif; margin: 24px; }
+      .chart-container { width: 100%; max-width: 1100px; margin-bottom: 36px; }
+    </style>
+  </head>
+  <body>
+    <h1>Fraud Detection — Model Performance Dashboard</h1>
+    <p>This demo uses generated mock data. Replace the data in the view with real model outputs to deploy.</p>
+
+    <div class="chart-container">
+      <h3>Precision / Recall / F1 vs Threshold (lower is stricter)</h3>
+      <canvas id="prfChart" height="120"></canvas>
+    </div>
+
+    <div class="chart-container">
+      <h3>Predicted Probability Distributions (Non-fraud vs Fraud)</h3>
+      <canvas id="probDistChart" height="120"></canvas>
+    </div>
+
+    <div class="chart-container">
+      <h3>Feature Comparison: TP vs FN (medians + IQR as bars)</h3>
+      <canvas id="featureChart" height="120"></canvas>
+    </div>
+
+    <script>
+      // Parse JSON context variables provided by the view
+      const thresholds = JSON.parse('{{ thresholds_json|escapejs }}');
+      const precision = JSON.parse('{{ precision_json|escapejs }}');
+      const recall = JSON.parse('{{ recall_json|escapejs }}');
+      const fscores = JSON.parse('{{ fscores_json|escapejs }}');
+      const optimal_threshold = JSON.parse('{{ optimal_threshold_json|escapejs }}');
+
+      const probBins = JSON.parse('{{ prob_bins_json|escapejs }}');
+      const nonFraudCounts = JSON.parse('{{ non_fraud_counts_json|escapejs }}');
+      const fraudCounts = JSON.parse('{{ fraud_counts_json|escapejs }}');
+
+      const features = JSON.parse('{{ features_json|escapejs }}');
+
+      // 1) Precision / Recall / F1 chart
+      const prfCtx = document.getElementById('prfChart').getContext('2d');
+      const prfChart = new Chart(prfCtx, {
+        type: 'line',
+        data: {
+          labels: thresholds,
+          datasets: [
+            { label: 'Precision', data: precision, borderColor: 'rgb(75, 192, 192)', tension: 0.2, fill: false },
+            { label: 'Recall', data: recall, borderColor: 'rgb(255, 99, 132)', tension: 0.2, fill: false },
+            { label: 'F1-score', data: fscores, borderColor: 'rgb(54, 162, 235)', tension: 0.2, fill: false },
+          ]
+        },
+        options: {
+          scales: {
+            x: { title: { display: true, text: 'Threshold' } },
+            y: { title: { display: true, text: 'Score' }, min: 0, max: 1 }
+          },
+          plugins: {
+            title: { display: false },
+            legend: { position: 'top' }
+          },
+          animation: false,
+          responsive: true,
+          maintainAspectRatio: false,
+        }
+      });
+
+      // draw a vertical line for optimal threshold using plugin
+      Chart.register({
+        id: 'thresholdLine',
+        afterDraw: chart => {
+          const ctx = chart.ctx;
+          const xScale = chart.scales.x;
+          const yScale = chart.scales.y;
+          // find pixel for optimal threshold (approximate by finding index)
+          const idx = thresholds.indexOf(parseFloat(optimal_threshold.toFixed(2)));
+          if (idx === -1) return;
+          const x = xScale.getPixelForValue(idx);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x, yScale.top);
+          ctx.lineTo(x, yScale.bottom);
+          ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+          ctx.setLineDash([6,4]);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = 'black';
+          ctx.setLineDash([]);
+          ctx.fillText('Optimal: ' + optimal_threshold.toFixed(2), x + 6, yScale.top + 12);
+          ctx.restore();
+        }
+      });
+
+      // 2) Probability distributions histogram
+      const probCtx = document.getElementById('probDistChart').getContext('2d');
+      const binLabels = probBins.slice(0, -1).map((b,i) => b.toFixed(2) + '–' + probBins[i+1].toFixed(2));
+      const probChart = new Chart(probCtx, {
+        type: 'bar',
+        data: {
+          labels: binLabels,
+          datasets: [
+            { label: 'Non-fraud', data: nonFraudCounts, backgroundColor: 'rgba(75,192,192,0.6)' },
+            { label: 'Fraud', data: fraudCounts, backgroundColor: 'rgba(255,99,132,0.6)' }
+          ]
+        },
+        options: {
+          indexAxis: 'x',
+          scales: { x: { title: { display: true, text: 'Predicted probability bins' } }, y: { title: { display: true, text: 'Count' } } },
+          responsive: true, maintainAspectRatio: false,
+        }
+      });
+
+      // draw vertical line for optimal threshold on histogram (approximate position)
+      Chart.register({
+        id: 'thresholdLineHist',
+        afterDraw: chart => {
+          if (chart.canvas.id !== 'probDistChart') return;
+          const ctx = chart.ctx;
+          const xScale = chart.scales.x;
+          const yScale = chart.scales.y;
+          // find bin index for optimal threshold
+          let binIdx = 0;
+          for (let i=0; i<probBins.length-1; i++){
+            if (optimal_threshold >= probBins[i] && optimal_threshold <= probBins[i+1]){ binIdx = i; break; }
+          }
+          const x = (xScale.getPixelForValue(binIdx) + xScale.getPixelForValue(binIdx+1)) / 2;
+          ctx.save(); ctx.beginPath(); ctx.moveTo(x, yScale.top); ctx.lineTo(x, yScale.bottom);
+          ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.setLineDash([4,3]); ctx.lineWidth = 1;
+          ctx.stroke(); ctx.fillStyle='black'; ctx.fillText('thr: '+optimal_threshold.toFixed(2), x+6, yScale.top+12); ctx.restore();
+        }
+      });
+
+      // 3) Feature comparison (bar chart of medians and IQR)
+      const featureNames = features.map(f => f.name);
+      const tpMedians = features.map(f => f.tp_median);
+      const fnMedians = features.map(f => f.fn_median);
+      const tpIqr = features.map(f => (f.tp_q3 - f.tp_q1).toFixed(4));
+      const fnIqr = features.map(f => (f.fn_q3 - f.fn_q1).toFixed(4));
+
+      const featureCtx = document.getElementById('featureChart').getContext('2d');
+      const featureChart = new Chart(featureCtx, {
+        type: 'bar',
+        data: {
+          labels: featureNames,
+          datasets: [
+            { label: 'TP median', data: tpMedians, backgroundColor: 'rgba(54,162,235,0.7)' },
+            { label: 'FN median', data: fnMedians, backgroundColor: 'rgba(255,159,64,0.8)' }
+          ]
+        },
+        options: {
+          scales: { y: { beginAtZero: true } }, responsive: true, maintainAspectRatio: false
+        }
+      });
+
+      // Note: To show a real box-plot replace this chart with an implementation using
+      // the Chart.js Box plot plugin (chartjs-chart-box-and-violin-plot) and pass the
+      // full tp_values and fn_values arrays from `features` instead of only medians.
+    </script>
+  </body>
+</html>

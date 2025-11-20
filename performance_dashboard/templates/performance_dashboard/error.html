@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Error — Model Performance Dashboard</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 24px; }
+      .error-container { 
+        max-width: 700px; 
+        padding: 20px; 
+        border: 2px solid #d32f2f; 
+        border-radius: 4px; 
+        background: #ffebee;
+      }
+      h1 { color: #d32f2f; }
+      p { color: #333; }
+      .error-details { 
+        background: #fff; 
+        padding: 12px; 
+        border-left: 4px solid #d32f2f; 
+        margin-top: 16px;
+        font-family: monospace;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="error-container">
+      <h1>⚠ Error Loading Dashboard</h1>
+      <p>The model performance dashboard encountered an error while loading or training the model.</p>
+      
+      <div class="error-details">
+Error Type: {{ error_type }}
+
+Details:
+{{ error }}
+      </div>
+
+      <p style="margin-top: 20px; color: #666; font-size: 0.9em;">
+        <strong>Troubleshooting:</strong>
+        <ul>
+          <li>Check that the CSV file exists at: <code>/home/dell/code/python/TUDCNTT/Synthetic_Financial_datasets_log.csv</code></li>
+          <li>Verify all required packages are installed: <code>pip install pandas numpy xgboost scikit-learn</code></li>
+          <li>Check Django logs for more details</li>
+        </ul>
+      </p>
+    </div>
+  </body>
+</html>
